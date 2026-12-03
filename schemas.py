@@ -1,31 +1,28 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from datetime import datetime
-from typing import List
+from typing import List, Literal
+
+from models import Funcionario
 
 class FuncionarioEntrada(BaseModel):
     email: str
-    nome: str
-    cpf: str
+    nome: str = Field(min_length=3)
+    cpf: str = Field(pattern=r"^\d{11}$")
     data_nascimento: str
-    cargo: str
-    senha: str
+    cargo: Literal["garcom", "cozinha", "gerente"]
+    senha: str = Field(min_length=8)
 
-class FuncionarioResposta(FuncionarioEntrada):
+class FuncionarioResposta(BaseModel):
     id: int
-    class Config:
-        from_attributes = True
-
-class GerenteEntrada(BaseModel):
+    nome: str
     email: str
-    nome: str
-    cpf: str
-    data_nascimento: str
-    senha: str
-
-class GerenteResposta(GerenteEntrada):
-    id: int
+    cargo: Literal["garcom", "cozinha", "gerente"]
+    liberado: bool
     class Config:
         from_attributes = True
+
+class Liberacao(BaseModel):
+    cargo: Literal["garcom", "cozinha", "gerente"]
 
 class CategoriaEntrada(BaseModel):
     categoria: str

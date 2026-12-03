@@ -3,18 +3,19 @@ from fastapi import FastAPI, HTTPException, Depends
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from typing import List
+from fastapi.security import OAuth2PasswordRequestForm
+from schemas import Liberacao
 
 from database import engine, Base, get_session
-from models import Funcionario, Gerente, Categoria, Produto, Pedido, PedidoProduto
+from models import Funcionario, Categoria, Produto, Pedido, PedidoProduto
 from schemas import (
     FuncionarioEntrada, FuncionarioResposta,
-    GerenteEntrada, GerenteResposta,
     CategoriaEntrada, CategoriaResposta,
     ProdutoEntrada, ProdutoResposta,
     PedidoEntrada, PedidoResposta,
     PedidoProdutoEntrada, PedidoProdutoResposta
 )
-from security import verificar_api_key
+from security import gerar_hash_senha, conferir_senha, criar_token, usuario_atual, exigir
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -28,9 +29,33 @@ app = FastAPI(title="Sistema de Gestão do Espetinho da Esquina", version="1.4",
 def raiz():
     return {"mensagem": "API do Espetinho da Esquina está funcionando!"}
 
+@app.post("/cadastro", response_model=FuncionarioResposta, status_code=201)
+def cadastrar(dados: FuncionarioEntrada, session: Session = Depends(get_session)):
+    valores = dados.model_dump()
+    valores["email"] = valores["email"].strip().lower()
+    func = Funcionario(**valores)
+    session.add(func)
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(409, "Email ou CPF já cadastrado")
+    session.refresh(func)
+    return func
 
+@app.patch("/Funcionario/{id}/liberar", response_model=FuncionarioResposta,
+           dependencies=[Depends(exigir("gerente"))])
+def liberar(id: int, dados: Liberacao, session: Session = Depends(get_session)):
+    func = session.get(Funcionario, id)
+    if func is None:
+        raise HTTPException(404, "Funcionário não encontrado")
+    func.liberado = dados.cargo
+    func.librado = True
+    session.commit()
+    session.refresh(func)
+    return func
 
-@app.post("/Funcionario", response_model=FuncionarioResposta, status_code=201, dependencies=[Depends(verificar_api_key)])
+@app.post("/Funcionario", response_model=FuncionarioResposta, status_code=201, dependencies=[Depends(exigir("gerente"))])
 def criar_funcionario(dados: FuncionarioEntrada, session: Session = Depends(get_session)):
     func = Funcionario(**dados.model_dump())
     session.add(func)
@@ -49,7 +74,7 @@ def buscar_funcionario(id: int, session: Session = Depends(get_session)):
         raise HTTPException(404, "Funcionário não encontrado")
     return func
 
-@app.delete("/Funcionario/{id}", status_code=204, dependencies=[Depends(verificar_api_key)])
+@app.delete("/Funcionario/{id}", status_code=204, dependencies=[Depends(exigir("gerente"))])
 def remover_funcionario(id: int, session: Session = Depends(get_session)):
     func = session.get(Funcionario, id)
     if func is None:
@@ -57,34 +82,7 @@ def remover_funcionario(id: int, session: Session = Depends(get_session)):
     session.delete(func)  
     session.commit()
 
-
-
-@app.post("/Gerente", response_model=GerenteResposta, status_code=201, dependencies=[Depends(verificar_api_key)])
-def criar_gerente(dados: GerenteEntrada, session: Session = Depends(get_session)):
-    gerente = Gerente(**dados.model_dump())
-    session.add(gerente)
-    session.commit()
-    session.refresh(gerente)
-    return gerente
-
-@app.get("/Gerente/{id}", response_model=GerenteResposta)
-def buscar_gerente(id: int, session: Session = Depends(get_session)):
-    gerente = session.get(Gerente, id)
-    if gerente is None:
-        raise HTTPException(404, "Gerente não encontrado")
-    return gerente
-
-@app.delete("/Gerente/{id}", status_code=204, dependencies=[Depends(verificar_api_key)])
-def remover_gerente(id: int, session: Session = Depends(get_session)):
-    gerente = session.get(Gerente, id)
-    if gerente is None:
-        raise HTTPException(404, "Gerente não encontrado")
-    session.delete(gerente)
-    session.commit()
-
-
-
-@app.post("/Categoria", response_model=CategoriaResposta, status_code=201, dependencies=[Depends(verificar_api_key)])
+@app.post("/Categoria", response_model=CategoriaResposta, status_code=201, dependencies=[Depends(exigir("gerente"))])
 def criar_categoria(dados: CategoriaEntrada, session: Session = Depends(get_session)):
     categoria_obj = Categoria(**dados.model_dump())
     session.add(categoria_obj)
@@ -94,7 +92,7 @@ def criar_categoria(dados: CategoriaEntrada, session: Session = Depends(get_sess
 
 
 
-@app.post("/Produto", response_model=ProdutoResposta, status_code=201, dependencies=[Depends(verificar_api_key)])
+@app.post("/Produto", response_model=ProdutoResposta, status_code=201, dependencies=[Depends(exigir("gerente"))])
 def criar_produto(dados: ProdutoEntrada, session: Session = Depends(get_session)):
     prod = Produto(**dados.model_dump())
     session.add(prod)
@@ -117,7 +115,7 @@ def buscar_produto(id: int, session: Session = Depends(get_session)):
         raise HTTPException(404, "Produto não encontrado")
     return prod
 
-@app.delete("/Produto/{id}", status_code=204, dependencies=[Depends(verificar_api_key)])
+@app.delete("/Produto/{id}", status_code=204, dependencies=[Depends(exigir("gerente"))])
 def remover_produto(id: int, session: Session = Depends(get_session)):
     prod = session.get(Produto, id)
     if prod is None:
@@ -127,7 +125,7 @@ def remover_produto(id: int, session: Session = Depends(get_session)):
 
 
 
-@app.post("/Pedido", response_model=PedidoResposta, status_code=201)
+@app.post("/Pedido", response_model=PedidoResposta, status_code=201, dependencies=[Depends(exigir("gerente"))])
 def criar_pedido(dados: PedidoEntrada, session: Session = Depends(get_session)):
     pedido_obj = Pedido(**dados.model_dump())
     session.add(pedido_obj)
@@ -150,7 +148,7 @@ def buscar_pedido(id: int, session: Session = Depends(get_session)):
         raise HTTPException(404, "Pedido não encontrado")
     return pedido_obj
 
-@app.patch("/pedidos/{id}", response_model=PedidoResposta)
+@app.patch("/pedidos/{id}", response_model=PedidoResposta, dependencies=[Depends(exigir("gerente"))])
 def atualizar_estado_pedido(id: int, novo_estado: str, session: Session = Depends(get_session)):
     pedido_obj = session.get(Pedido, id)
     if pedido_obj is None:
@@ -160,7 +158,7 @@ def atualizar_estado_pedido(id: int, novo_estado: str, session: Session = Depend
     session.refresh(pedido_obj)
     return pedido_obj
 
-@app.delete("/Pedido/{id}", status_code=204)
+@app.delete("/Pedido/{id}", status_code=204, dependencies=[Depends(exigir("gerente"))])
 def remover_pedido(id: int, session: Session = Depends(get_session)):
     pedido_obj = session.get(Pedido, id)
     if pedido_obj is None:

@@ -1,4 +1,4 @@
-from sqlalchemy import (Column, Integer, String, Float, Numeric, 
+from sqlalchemy import (Boolean, Column, Integer, String, Float, Numeric, 
                         ForeignKey, DateTime, UniqueConstraint)
 from sqlalchemy.orm import relationship
 from datetime import datetime
@@ -8,25 +8,16 @@ class Funcionario(Base):
     __tablename__ = "funcionario"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    email = Column(String, nullable=False)
+    email = Column(String, nullable=False, unique=True)
     nome = Column(String, nullable=False)
-    cpf = Column(String(11), nullable=False)
+    cpf = Column(String(11), nullable=False, unique=True)
     data_nascimento = Column(String, nullable=False)
     cargo = Column(String, nullable=False)
     senha = Column(String, nullable=False)
+    liberado = Column(Boolean, nullable=False, default=False)
 
     pedidos = relationship("Pedido", back_populates="funcionario", cascade="all, delete-orphan")
 
-
-class Gerente(Base):
-    __tablename__ = "gerente"
-
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    email = Column(String, nullable=False)
-    nome = Column(String, nullable=False)
-    cpf = Column(String(11), nullable=False)
-    data_nascimento = Column(String, nullable=False)
-    senha = Column(String, nullable=False)
 
 
 class Categoria(Base):

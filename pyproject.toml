@@ -6,7 +6,9 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.136.1",
+    "pyjwt>=2.15.1",
     "python-dotenv>=1.2.2",
+    "python-multipart>=0.0.34",
     "sqlalchemy>=2.0.51",
     "uvicorn>=0.46.0",
 ]
