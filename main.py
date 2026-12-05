@@ -43,6 +43,20 @@ def cadastrar(dados: FuncionarioEntrada, session: Session = Depends(get_session)
     session.refresh(func)
     return func
 
+@app.get("/me", response_model=FuncionarioResposta)
+def meu_usuario(usuario: Funcionario = Depends(usuario_atual)):
+    return usuario
+
+@app.post("/login")
+def login(form: OAuth2PasswordRequestForm = Depends(), session: Session = Depends(get_session)):
+    func = session.query(Funcionario).filter_by(email=form.username.strip().lower()).first()
+    if func is None or not conferir_senha(form.password, func.senha):
+        raise HTTPException(401, "E-mail ou senha incorretos")
+    if not func.liberado:
+        raise HTTPException(403, "Aguardando liberação do gerente")
+    return {"access_token": criar_token(func.id), "token_type": "bearer"}
+
+
 @app.patch("/Funcionario/{id}/liberar", response_model=FuncionarioResposta,
            dependencies=[Depends(exigir("gerente"))])
 def liberar(id: int, dados: Liberacao, session: Session = Depends(get_session)):
