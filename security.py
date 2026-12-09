@@ -1,5 +1,4 @@
-from datetime import timedelta, timezone
-import datetime
+from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
 import os
@@ -18,7 +17,7 @@ oauth2 = OAuth2PasswordBearer(tokenUrl="login")
 
 def gerar_hash_senha(senha: str) -> str:
     sal = os.urandom(16)
-    h = hashlib.scrypt(senha.encode(), salt=sal)
+    h = hashlib.scrypt(senha.encode(), salt=sal, n=2**14, r=8, p=1)
     return sal.hex() + ":" + h.hex()
 
 def conferir_senha(senha: str, guardado: str) -> bool:

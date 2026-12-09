@@ -2,14 +2,11 @@ from pydantic import BaseModel, Field
 from datetime import datetime
 from typing import List, Literal
 
-from models import Funcionario
-
 class FuncionarioEntrada(BaseModel):
     email: str
     nome: str = Field(min_length=3)
     cpf: str = Field(pattern=r"^\d{11}$")
     data_nascimento: str
-    cargo: Literal["garcom", "cozinha", "gerente"]
     senha: str = Field(min_length=8)
 
 class FuncionarioResposta(BaseModel):

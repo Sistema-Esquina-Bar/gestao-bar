@@ -5,6 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from typing import List
 from fastapi.security import OAuth2PasswordRequestForm
 from schemas import Liberacao
+from fastapi.middleware.cors import CORSMiddleware
 
 from database import engine, Base, get_session
 from models import Funcionario, Categoria, Produto, Pedido, PedidoProduto
@@ -23,7 +24,12 @@ async def lifespan(app: FastAPI):
     yield
 
 app = FastAPI(title="Sistema de Gestão do Espetinho da Esquina", version="1.4", lifespan=lifespan)
-
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 @app.get("/")
 def raiz():
@@ -33,7 +39,9 @@ def raiz():
 def cadastrar(dados: FuncionarioEntrada, session: Session = Depends(get_session)):
     valores = dados.model_dump()
     valores["email"] = valores["email"].strip().lower()
-    func = Funcionario(**valores)
+    valores["senha"] = gerar_hash_senha(valores["senha"])   # NOVA
+    valores["cargo"] = "garcom"                             # NOVA
+    func = Funcionario(**valores, liberado=False)    
     session.add(func)
     try:
         session.commit()
@@ -63,25 +71,17 @@ def liberar(id: int, dados: Liberacao, session: Session = Depends(get_session)):
     func = session.get(Funcionario, id)
     if func is None:
         raise HTTPException(404, "Funcionário não encontrado")
-    func.liberado = dados.cargo
-    func.librado = True
+    func.cargo = dados.cargo
+    func.liberado = True
     session.commit()
     session.refresh(func)
     return func
 
-@app.post("/Funcionario", response_model=FuncionarioResposta, status_code=201, dependencies=[Depends(exigir("gerente"))])
-def criar_funcionario(dados: FuncionarioEntrada, session: Session = Depends(get_session)):
-    func = Funcionario(**dados.model_dump())
-    session.add(func)
-    session.commit()
-    session.refresh(func)
-    return func
-
-@app.get("/Funcionario", response_model=List[FuncionarioResposta])
+@app.get("/Funcionario", response_model=List[FuncionarioResposta], dependencies=[Depends(exigir("gerente"))])
 def listar_funcionarios(session: Session = Depends(get_session)):
     return session.query(Funcionario).order_by(Funcionario.nome).all()
 
-@app.get("/Funcionario/{id}", response_model=FuncionarioResposta)
+@app.get("/Funcionario/{id}", response_model=FuncionarioResposta, dependencies=[Depends(exigir("gerente"))])
 def buscar_funcionario(id: int, session: Session = Depends(get_session)):
     func = session.get(Funcionario, id)
     if func is None:
@@ -106,7 +106,7 @@ def criar_categoria(dados: CategoriaEntrada, session: Session = Depends(get_sess
 
 
 
-@app.post("/Produto", response_model=ProdutoResposta, status_code=201, dependencies=[Depends(exigir("gerente"))])
+@app.post("/Produto", response_model=ProdutoResposta, status_code=201, dependencies=[Depends(exigir("usuario_atual"))])
 def criar_produto(dados: ProdutoEntrada, session: Session = Depends(get_session)):
     prod = Produto(**dados.model_dump())
     session.add(prod)
@@ -122,7 +122,7 @@ def criar_produto(dados: ProdutoEntrada, session: Session = Depends(get_session)
 def listar_produtos(session: Session = Depends(get_session)):
     return session.query(Produto).order_by(Produto.nome).all()
 
-@app.get("/Produto/{id}", response_model=ProdutoResposta)
+@app.get("/Produto/{id}", response_model=ProdutoResposta, dependencies=[Depends(usuario_atual)])
 def buscar_produto(id: int, session: Session = Depends(get_session)):
     prod = session.get(Produto, id)
     if prod is None:
@@ -139,7 +139,7 @@ def remover_produto(id: int, session: Session = Depends(get_session)):
 
 
 
-@app.post("/Pedido", response_model=PedidoResposta, status_code=201, dependencies=[Depends(exigir("gerente"))])
+@app.post("/Pedido", response_model=PedidoResposta, status_code=201, dependencies=[Depends(usuario_atual), Depends(exigir("garcom", "gerente"))])
 def criar_pedido(dados: PedidoEntrada, session: Session = Depends(get_session)):
     pedido_obj = Pedido(**dados.model_dump())
     session.add(pedido_obj)
@@ -155,14 +155,14 @@ def criar_pedido(dados: PedidoEntrada, session: Session = Depends(get_session)):
 def listar_pedidos(session: Session = Depends(get_session)):
     return session.query(Pedido).all()
 
-@app.get("/Pedido/{id}", response_model=PedidoResposta)
+@app.get("/Pedido/{id}", response_model=PedidoResposta, dependencies=[Depends(exigir("garcom", "gerente"))])
 def buscar_pedido(id: int, session: Session = Depends(get_session)):
     pedido_obj = session.get(Pedido, id)
     if pedido_obj is None:
         raise HTTPException(404, "Pedido não encontrado")
     return pedido_obj
 
-@app.patch("/pedidos/{id}", response_model=PedidoResposta, dependencies=[Depends(exigir("gerente"))])
+@app.patch("/pedidos/{id}", response_model=PedidoResposta, dependencies=[Depends(exigir("garcom", "cozinha", "gerente"))])
 def atualizar_estado_pedido(id: int, novo_estado: str, session: Session = Depends(get_session)):
     pedido_obj = session.get(Pedido, id)
     if pedido_obj is None:
@@ -182,7 +182,7 @@ def remover_pedido(id: int, session: Session = Depends(get_session)):
 
 
 
-@app.post("/Pedido e Produto", response_model=PedidoProdutoResposta, status_code=201)
+@app.post("/Pedido e Produto", response_model=PedidoProdutoResposta, status_code=201, dependencies=[Depends(exigir("garcom", "gerente"))])
 def criar_pedido_produto(dados: PedidoProdutoEntrada, session: Session = Depends(get_session)):
     vinc = PedidoProduto(**dados.model_dump())
     session.add(vinc)
@@ -194,7 +194,7 @@ def criar_pedido_produto(dados: PedidoProdutoEntrada, session: Session = Depends
         raise HTTPException(409, "Este produto já está associado a este pedido (Relação Duplicada)")
     return vinc
 
-@app.delete("/Pedido e Produto/{id}", status_code=204)
+@app.delete("/Pedido e Produto/{id}", status_code=204, dependencies=[Depends(exigir("garcom", "gerente"))])
 def remover_pedido_produto(id: int, session: Session = Depends(get_session)):
     vinc = session.get(PedidoProduto, id)
     if vinc is None:
