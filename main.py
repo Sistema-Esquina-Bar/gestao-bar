@@ -18,8 +18,11 @@ from security import (conferir_senha, criar_token, exigir, gerar_hash_senha, tem
                       usuario_atual)
 
 FUSO = timezone(timedelta(hours=int(os.getenv("FUSO_HORAS", "-3"))))  # Brasília = -3
+ORIGENS_PADRAO = ("http://localhost:5173,http://127.0.0.1:5173,"
+                  "https://gestao-bar-front-end.vercel.app")
+# endereços do front que podem falar com a API (sem barra no final); no Render dá para trocar via CORS_ORIGINS
 ORIGENS = [o.strip().rstrip("/") for o in
-           os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",") if o.strip()]
+           os.getenv("CORS_ORIGINS", ORIGENS_PADRAO).split(",") if o.strip()]
 
 
 def migrar_banco():
@@ -78,16 +81,6 @@ app.add_middleware(CORSMiddleware, allow_origins=ORIGENS, allow_methods=["*"], a
 GERENTE = Depends(exigir("gerente"))
 SALAO = Depends(exigir("garcom", "gerente"))
 LOGADO = Depends(usuario_atual)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "https://gestao-bar-front-end.vercel.app",  # sem barra no final
-    ],
-    allow_methods=["*"],
-    allow_headers=["*"],  # precisa liberar o header X-API-Key
-)
 
 # ---------- apoio ----------
 def inicio_do_dia() -> datetime:
