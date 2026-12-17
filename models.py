@@ -80,6 +80,7 @@ class ItemPedido(Base):  # uma linha por unidade
     observacao = Column(String, nullable=False, default="")
     preco_unitario = Column(Float, nullable=False)  # preço no momento da venda
     cozinha = Column(Boolean, nullable=False)
+    setor = Column(String, nullable=False, default="balcao")  # True = o item passa pela cozinha
     criado_em = Column(DateTime, nullable=False, default=agora)
     iniciou_em = Column(DateTime)
     pronto_em = Column(DateTime)

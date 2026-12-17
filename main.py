@@ -14,10 +14,12 @@ import schemas as s
 from database import Base, engine, get_session
 from models import (Categoria, Fechamento, Funcionario, ItemPedido, Pedido,
                     Produto, Venda, agora)
-from security import conferir_senha, criar_token, exigir, gerar_hash_senha, usuario_atual
+from security import (conferir_senha, criar_token, exigir, gerar_hash_senha, tem_cargo,
+                      usuario_atual)
 
 FUSO = timezone(timedelta(hours=int(os.getenv("FUSO_HORAS", "-3"))))  # Brasília = -3
-ORIGENS = os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
+ORIGENS = [o.strip().rstrip("/") for o in
+           os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",") if o.strip()]
 
 
 def migrar_banco():
@@ -37,10 +39,29 @@ def migrar_banco():
                 "WHERE cozinha = 1"))
 
 
+def criar_gerente_inicial():
+    """Em produção não há terminal para rodar criar_gerente.py: o primeiro gerente vem do ambiente."""
+    email = os.getenv("GERENTE_EMAIL", "").strip().lower()
+    senha = os.getenv("GERENTE_SENHA", "")
+    if not email or not senha:
+        return
+    from database import SessionLocal
+    with SessionLocal() as session:
+        if session.query(Funcionario).filter_by(cargo="gerente").first():
+            return  # já existe um gerente; as variáveis são ignoradas
+        session.add(Funcionario(
+            email=email, nome=os.getenv("GERENTE_NOME", "Gerente").strip(),
+            cpf=os.getenv("GERENTE_CPF", "00000000000").strip(),
+            data_nascimento=os.getenv("GERENTE_NASCIMENTO", "2000-01-01").strip(),
+            senha=gerar_hash_senha(senha), cargo="gerente", liberado=True))
+        session.commit()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     migrar_banco()
+    criar_gerente_inicial()
     yield
 
 
@@ -326,7 +347,7 @@ def adicionar_itens(id: int, dados: s.NovosItens, session: Session = Depends(get
 def mudar_status_item(id: int, dados: s.StatusEntrada, usuario: Funcionario = Depends(usuario_atual),
                       session: Session = Depends(get_session)):
     origem, cargos = TRANSICOES[dados.status]
-    if usuario.cargo not in cargos:
+    if not tem_cargo(usuario, *cargos):
         raise HTTPException(403, "Sem permissão")
     item = buscar(session, ItemPedido, id, "Item não encontrado")
     if item.pedido.estado != "aberto":
@@ -344,7 +365,7 @@ def mudar_status_lote(id: int, lote: int, dados: s.StatusEntrada,
                       usuario: Funcionario = Depends(usuario_atual),
                       session: Session = Depends(get_session)):
     origem, cargos = TRANSICOES[dados.status]
-    if usuario.cargo not in cargos:
+    if not tem_cargo(usuario, *cargos):
         raise HTTPException(403, "Sem permissão")
     pedido = comanda_aberta(session, id)
     itens = [i for i in pedido.itens
