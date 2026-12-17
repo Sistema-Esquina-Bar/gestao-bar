@@ -72,6 +72,15 @@ async def lifespan(app: FastAPI):
     criar_gerente_inicial()
     yield
 
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "https://gestao-bar-front-end.vercel.app",  # sem barra no final
+    ],
+    allow_methods=["*"],
+    allow_headers=["*"],  # precisa liberar o header X-API-Key
+)
 
 app = FastAPI(title="Sistema de Gestão do Espetinho da Esquina", version="2.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=ORIGENS, allow_methods=["*"], allow_headers=["*"])
