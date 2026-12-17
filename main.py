@@ -23,20 +23,28 @@ ORIGENS = [o.strip().rstrip("/") for o in
 
 
 def migrar_banco():
-    """Atualiza um bar.db antigo (create_all não adiciona colunas em tabelas que já existem)."""
+    """Atualiza um banco antigo (create_all não adiciona colunas em tabelas que já existem)."""
+    falso = "FALSE" if engine.dialect.name == "postgresql" else "0"
     insp = inspect(engine)
+    colunas = lambda tabela: {c["name"] for c in insp.get_columns(tabela)}
     with engine.begin() as con:
-        if "setor" not in {c["name"] for c in insp.get_columns("categoria")}:
+        cat = colunas("categoria")
+        if "cozinha" not in cat:
+            con.execute(text(f"ALTER TABLE categoria ADD COLUMN cozinha BOOLEAN NOT NULL DEFAULT {falso}"))
+        if "setor" not in cat:
             con.execute(text("ALTER TABLE categoria ADD COLUMN setor VARCHAR NOT NULL DEFAULT 'balcao'"))
-            con.execute(text("UPDATE categoria SET setor = 'cozinha' WHERE cozinha = 1"))
+            con.execute(text("UPDATE categoria SET setor = 'cozinha' WHERE cozinha IS TRUE"))
             con.execute(text("UPDATE categoria SET setor = 'espetinho' WHERE lower(categoria) LIKE '%espet%'"))
-            con.execute(text("UPDATE categoria SET cozinha = 1 WHERE setor != 'balcao'"))
-        if "setor" not in {c["name"] for c in insp.get_columns("item_pedido")}:
+            con.execute(text("UPDATE categoria SET cozinha = TRUE WHERE setor != 'balcao'"))
+        item = colunas("item_pedido")
+        if "cozinha" not in item:
+            con.execute(text(f"ALTER TABLE item_pedido ADD COLUMN cozinha BOOLEAN NOT NULL DEFAULT {falso}"))
+        if "setor" not in item:
             con.execute(text("ALTER TABLE item_pedido ADD COLUMN setor VARCHAR NOT NULL DEFAULT 'balcao'"))
             con.execute(text(
                 "UPDATE item_pedido SET setor = COALESCE((SELECT c.setor FROM produto p "
                 "JOIN categoria c ON c.id = p.categoria_id WHERE p.id = item_pedido.produto_id), 'cozinha') "
-                "WHERE cozinha = 1"))
+                "WHERE cozinha IS TRUE"))
 
 
 def criar_gerente_inicial():
