@@ -72,6 +72,13 @@ async def lifespan(app: FastAPI):
     criar_gerente_inicial()
     yield
 
+app = FastAPI(title="Sistema de Gestão do Espetinho da Esquina", version="2.0", lifespan=lifespan)
+app.add_middleware(CORSMiddleware, allow_origins=ORIGENS, allow_methods=["*"], allow_headers=["*"])
+
+GERENTE = Depends(exigir("gerente"))
+SALAO = Depends(exigir("garcom", "gerente"))
+LOGADO = Depends(usuario_atual)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -81,14 +88,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],  # precisa liberar o header X-API-Key
 )
-
-app = FastAPI(title="Sistema de Gestão do Espetinho da Esquina", version="2.0", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=ORIGENS, allow_methods=["*"], allow_headers=["*"])
-
-GERENTE = Depends(exigir("gerente"))
-SALAO = Depends(exigir("garcom", "gerente"))
-LOGADO = Depends(usuario_atual)
-
 
 # ---------- apoio ----------
 def inicio_do_dia() -> datetime:
